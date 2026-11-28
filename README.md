@@ -1,69 +1,65 @@
-# Claude job-search agent
+# Claude job-search agent (v2)
 
-A personal AI agent that screens job postings for me three times every weekday, scores each role against a fact bank of what I have actually done, and only bothers me when something is worth applying to. Built with Claude (scheduled tasks, skills and connectors). No code to deploy: the "program" is a set of prompts, a skill and a fact bank, with permissions kept as narrow as possible.
+A job-search agent that runs on a schedule in Claude (Cowork). It finds fresh postings while they still have few applicants, scores each one against a fact bank of what you have actually done, and builds a tailored CV and cover letter (PDF) only for roles worth applying to. It stays quiet when there's nothing new.
 
-## What it does
+v2 replaces the email-alert pipeline from v1 (LinkedIn alert emails in Gmail + Indeed) with direct sources, adds a setup interview that writes one config file, and builds the CVs itself. See [CHANGELOG.md](CHANGELOG.md).
 
-1. **Collects** new postings from Indeed (search) and from LinkedIn job-alert emails in Gmail.
-2. **Filters** them by title, date, language and geography.
-3. **Reads the full job description** for anything that passes, within a call budget.
-4. **Scores** each role from 0 to 100 against the fact bank: must-haves met / partial / missing, top priorities, red flags, and a verdict (Strong match, Stretch, Poor fit).
-5. **Reports** a ranked shortlist and pushes a notification, but only when there is something new.
-6. **On request**, tailors a CV for a chosen role using the same fact bank, then reviews the CV against the job description.
-
-## How it works
-
+## What a run does
 ```
- Gmail (LinkedIn alerts) ──┐
-                           ├─► filter (title, date, language, geography)
- Indeed search ────────────┘          │
-                                      ▼
-                      read full job description (budgeted)
-                                      │
-                                      ▼
-              score against fact bank  ◄── master-resume-template (facts only)
-                                      │
-                ┌─────────────────────┼──────────────────────┐
-                ▼                     ▼                      ▼
-        ranked shortlist     tracker row per role     Gmail label "screened"
-        + push notification   (versioned updates)      (dedupe across runs)
+ LinkedIn (Apify, <10 applicants) ─┐
+ hiring.cafe (Apify, career sites) ├─► normalize + dedupe ─► filter (tier, title, language)
+ Indeed (Claude connector) ────────┘     (scripts)              (Claude, reads the JD)
+                                                                      │
+                     fact bank ──► score: Match /100 + 10-second test ◄┘
+                                                                      │
+          ┌────────────────────────┬──────────────────────────────────┤
+          ▼                        ▼                                  ▼
+  CV + cover letter PDF      near-miss list (60–69)          tracker row + project doc
+  (score ≥ 70, ≤ 5/run)      "your call", never built        (dedupe for the next run)
+          └──────────────► run summary + push notification (only when something is new)
 ```
 
-| Piece | File | Role |
+## Pieces
+| Piece | Path | What it is |
 |---|---|---|
-| Scheduled task | [`routines/daily-job-screen.md`](routines/daily-job-screen.md) | The prompt that runs at ~08:00, ~14:00 and ~19:00. The morning run does the full Indeed sweep; later runs only process new alerts. |
-| Skill | [`skills/tailor-cv/SKILL.md`](skills/tailor-cv/SKILL.md) | The scoring method (Phase 0 duplicate check, Phase 1 recruiter analysis) and CV tailoring rules (Phase 2). |
-| Fact bank | [`templates/fact-bank.example.md`](templates/fact-bank.example.md) | Every claim a CV may make, with scope notes ("designed, not live", "executed by Engineering"). The example uses a fictional candidate; my real one stays private. |
-| Permissions | [`PERMISSIONS.md`](PERMISSIONS.md) | What the agent may and may not touch, and why. |
-| Sample output | [`examples/sample-shortlist.md`](examples/sample-shortlist.md) | One real morning run, trimmed. |
+| Setup (the configuration screen) | [`skills/job-search-setup`](skills/job-search-setup/SKILL.md) | Interviews you and writes `config.yaml`: profile, **fact bank**, location tiers, sources, Apify, schedule, output. Creates the scheduled task. Re-run it to change any section. |
+| Run | [`skills/job-pipeline-run`](skills/job-pipeline-run/SKILL.md) | One pass of the pipeline, driven by `config.yaml`. |
+| Scoring + CV | [`skills/job-tailor-cv`](skills/job-tailor-cv/SKILL.md) | Duplicate check, Match Score, 10-second test, CV cycle (draft → compare → rate → improve), cover letter, PDF. Also works by hand: paste a JD. |
+| Scheduled prompt | [`routines/pipeline-run.md`](routines/pipeline-run.md) | The few lines the scheduled task sends. All settings live in config. |
+| Config | [`config/config.example.yaml`](config/config.example.yaml) | Every setting, commented. |
+| Scripts | [`scripts/`](scripts) | Standard-library Python (+ PyYAML): Apify REST client, run planner, normalizer/deduper, tracker, setup check. |
+| Fact bank template | [`templates/fact-bank.example.md`](templates/fact-bank.example.md) | Structure for your claims and their scope notes (fictional example). |
+| Docs | [`docs/`](docs) | [Apify setup and cost](docs/apify-setup.md), [sources](docs/sources.md), [privacy](docs/privacy.md), [example setup session](docs/example-setup-session.md). |
+
+## Set it up (about 30 minutes)
+1. **Folder.** Create a folder on your computer, e.g. `Job Search`, and unzip this repo into it (so `scripts/`, `config/`, `templates/` and `docs/` sit inside). Connect it to Claude (Cowork) with "Add folder".
+2. **Project.** Create a Claude Project for the search (the fact bank and evaluations live there).
+3. **Skills.** Download `job-search-setup.zip`, `job-pipeline-run.zip` and `job-tailor-cv.zip` from the latest release and add each one as a skill in Claude's skill settings (if your organization allows custom skills). Or zip each folder in `skills/` yourself.
+4. **Connectors.** Indeed (free); Apify (optional, paid, see below).
+5. **Run setup.** In a Cowork conversation in that Project, say "set up my job search". The setup skill takes it from there and ends with a test run.
+
+Requirements: Claude with Cowork, scheduled tasks and the desktop app (runs use your computer's shell and write PDFs to your folder); Python 3.9+ with PyYAML on that computer (`python3 -m pip install --user pyyaml`).
+
+## Apify: yes or no?
+LinkedIn and hiring.cafe need Apify; Indeed doesn't.
+- **No Apify:** Indeed only. Free; fewer and older postings, no applicant-count filter.
+- **Apify:** about $0.25–0.40 per full run, ~$15–35/month at 3 runs a weekday depending on how many searches you configure; you set a hard monthly cap. Setup walks you through account, token, spending cap and a test call. Details: [docs/apify-setup.md](docs/apify-setup.md).
 
 ## Design choices
+- **One source of truth.** CVs may only use facts in the fact bank, including its scope notes ("designed, not live", "executed by Engineering") and a NEVER CLAIM list. The setup interview confirms each claim with you; a parsed CV is a draft, not a fact bank.
+- **No score without the JD.** A role whose description couldn't be read is listed, never scored.
+- **Blunt scoring, high bar.** CVs only at Match ≥ 70 (configurable per tier). 60–69 is listed as a near-miss for you to decide. Most roles come back below 60, and that is what saves you time.
+- **Scripts for the mechanical work, Claude for judgement.** Dedupe, title keywords, dates and stated language requirements are code; geography restrictions, the real JD language and scoring are Claude.
+- **Least privilege.** No email access at all in v2. Never browses or logs in to LinkedIn. Never applies or submits forms. The Apify token stays in a local file Claude never prints. See [PERMISSIONS.md](PERMISSIONS.md).
+- **Quiet when there's nothing to say.**
 
-- **Least privilege.** Gmail access is read plus one label; it can never send, reply or delete. It never browses LinkedIn. Indeed calls have a budget per run and stop after one retry. Details in [PERMISSIONS.md](PERMISSIONS.md).
-- **No score without evidence.** A role whose full description couldn't be read is listed as "title-only", never scored.
-- **One source of truth.** CVs can only use facts from the fact bank. When I confirm a new fact, it goes into the fact bank first, then into CVs.
-- **Blunt scoring.** The prompt tells it not to inflate. Most roles come back as Poor fit, and that is what saves time.
-- **Quiet when there's nothing to say.** Midday and evening runs notify only if there's a new Strong match, Stretch, or in-target title-only role.
+## Privacy
+Your `config.yaml`, fact bank, tracker, CVs and `secrets/` describe you. They never go in this repo: `.gitignore` excludes them. Read [docs/privacy.md](docs/privacy.md) before you fork and push.
 
-## Results so far
-
-- 80+ roles evaluated with the same method between September and October 2026, each with a saved analysis.
-- A typical morning run reads ~15 job descriptions out of 45+ collected and shortlists 0–2.
-
-## Set it up yourself
-
-1. Create a Claude project for your search and add your own fact bank (start from `templates/fact-bank.example.md`) and a target-titles doc.
-2. Add `skills/tailor-cv/SKILL.md` as a skill and replace the `{{PLACEHOLDERS}}`.
-3. Connect Gmail and Indeed in Claude, and create a Gmail label for processed alerts; put its ID in the routine.
-4. Create a scheduled task with the text of `routines/daily-job-screen.md`, filled in with your titles, locations and languages, running three times on weekdays.
-5. Optional: a tracker (any table the agent can write to) for one row per role.
-
-## What I'd improve next
-
-- A per-run audit log of every tool call, so it's possible to check after the fact that the agent stayed inside its limits.
-- Enforcing the call budget and the "label only" rule in the tool layer instead of in the prompt.
-- Scoring calibration: compare scores with real outcomes (interviews, rejections) once there are enough of them.
+## Known limits
+- Third-party Actors can change their input schema or break; runs then report the error and continue with the other sources.
+- The Apify connector in Claude sometimes fails to connect at session start; `mode: auto` falls back to the REST script.
+- Salary information is shown for context only and never used to filter or rank.
 
 ## License
-
 MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,71 @@
+[
+ {
+  "id": "hc1",
+  "apply_url": "https://example.com/hc1",
+  "job_information": {
+   "title": "Senior Product Manager",
+   "description": "<p>Same role as LinkedIn</p>"
+  },
+  "v5_processed_job_data": {
+   "company_name": "Contoso Payments S.L.",
+   "formatted_workplace_location": "Madrid",
+   "workplace_type": "Hybrid",
+   "estimated_publish_date": "2099-01-01",
+   "language_requirements": [
+    "English"
+   ]
+  }
+ },
+ {
+  "id": "hc2",
+  "apply_url": "https://example.com/hc2",
+  "job_information": {
+   "title": "Product Owner Platform",
+   "description": "<b>Dutch C1</b>"
+  },
+  "v5_processed_job_data": {
+   "company_name": "Tailspin",
+   "formatted_workplace_location": "Amsterdam",
+   "workplace_type": "Onsite",
+   "estimated_publish_date": "2099-01-01",
+   "language_requirements": [
+    "Dutch",
+    "English"
+   ]
+  }
+ },
+ {
+  "id": "hc3",
+  "apply_url": "https://example.com/hc3",
+  "job_information": {
+   "title": "Product Manager, Risk",
+   "description": "Remote in EU"
+  },
+  "v5_processed_job_data": {
+   "company_name": "Woodgrove",
+   "formatted_workplace_location": "Europe",
+   "workplace_type": "Remote",
+   "estimated_publish_date": "2099-01-01",
+   "language_requirements": [
+    "English"
+   ]
+  }
+ },
+ {
+  "id": "hc4",
+  "apply_url": "https://example.com/hc4",
+  "job_information": {
+   "title": "Product Manager",
+   "description": "old"
+  },
+  "v5_processed_job_data": {
+   "company_name": "Old Co",
+   "formatted_workplace_location": "Madrid",
+   "workplace_type": "Hybrid",
+   "estimated_publish_date": "2020-01-01",
+   "language_requirements": [
+    "English"
+   ]
+  }
+ }
+]

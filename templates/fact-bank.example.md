@@ -4,6 +4,12 @@
 
 *(Version notes: date each round of fact confirmations here, e.g. "v2 — 2026-10-01: confirmed the migration was executed by Engineering; never claim it as my own build.")*
 
+## NEVER CLAIM (hard rules, checked on every CV)
+- Never "strong SQL": basic queries only.
+- The fraud-rules engine was designed, not live: never "launched", "implemented" or "shipped".
+- The hosting migration was executed by Engineering: never "I migrated".
+- No API design or API specifications.
+
 ## TIMELINE (internal — for answering interview questions consistently)
 - 01/2016 – 12/2019: Product Owner, Northwind Telecom.
 - 01/2020 – 06/2026: Product Manager, Contoso Payments.

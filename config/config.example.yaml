@@ -1,0 +1,127 @@
+# Job search agent: configuration (v2)
+# The `job-search-setup` skill writes this file for you by interviewing you.
+# You can also copy it to config.yaml and edit it by hand.
+# Keep your real config.yaml OUT of git (it is in .gitignore): it describes you.
+
+version: 2
+
+profile:
+  name: "Alex Example"
+  home_city: "Valencia, Spain"
+  timezone: "Europe/Madrid"          # IANA name, used to decide morning/midday/evening
+  languages:                          # anything else required by a JD is a hard gap
+    - { language: English, level: professional }
+    - { language: Spanish, level: native }
+  citizenship_notes: "EU citizen: no work permit needed in EU/EEA/CH"
+  # Domains where you are strongest. Roles that play to them are flagged,
+  # and (optionally) relax the Tier B gate below.
+  niche_keywords: [payments, fraud, KYC, compliance, telecom]
+  target_salary: "€55–65k gross"      # used for form answers and the 10-second test only
+
+# Where the fact bank and other context live. The fact bank is the ONLY source
+# of claims a CV may make. Paths are Claude Project doc paths.
+context:
+  fact_bank_doc: "fact-bank.md"
+  target_titles_doc: "claude/target-titles-and-ats-keywords.md"   # optional
+  net_needs_doc: ""                   # optional, see templates/net-needs.example.md
+
+# What to search for
+search:
+  titles: ["Product Manager", "Product Owner", "Technical Product Manager"]
+  # Titles dropped before reading a JD (case-insensitive substrings)
+  exclude_title_keywords:
+    [marketing, sales, "business development", designer, engineer, intern, graduate, "account manager", recruiter, "co-founder", cofounder]
+  # Optional: regexes a title must match (defaults in scripts/normalize.py cover
+  # PM/PO/product lead/platform owner in English, Spanish, German, French, Nordic)
+  # include_title_patterns: ["product\\s*(manager|owner)", "platform owner"]
+  experience_levels: ["3", "4", "5"]  # LinkedIn: 3 associate, 4 mid-senior, 5 director
+  contract_types: ["F", "C"]          # LinkedIn: F full-time, C contract
+
+# Location tiers. Every kept role gets exactly one tier; anything matching no
+# tier is skipped as "geography". Tiers are checked top to bottom.
+geography:
+  tiers:
+    - name: A
+      description: "Home city, nearby city, or remote open to my country"
+      onsite_hybrid: ["Valencia", "Madrid"]
+      remote_open_to: ["Spain", "EU", "EMEA", "Europe", "Worldwide"]
+      build_threshold: 70
+    - name: B
+      description: "Cities I would relocate to"
+      onsite_hybrid: ["Amsterdam", "Copenhagen"]
+      build_threshold: 70
+      # Extra condition to build a CV (any one is enough): english_working_language,
+      # relocation_assistance, niche. Remove the list for no extra condition.
+      build_requires_any: [english_working_language, relocation_assistance, niche]
+  # Never skip or score down because a JD does not offer relocation help; it is only a bonus.
+  relocation_assistance_is_bonus: true
+
+# Sources. Turn each on or off. Apify-backed sources need apify.enabled: true.
+sources:
+  linkedin:
+    enabled: true                     # via Apify Actor bebity/linkedin-jobs-scraper
+    searches:                         # one Apify run each
+      - { name: "Home country", locations: ["Spain"], work_types: [] }
+      - { name: "Relocation cities", locations: ["Amsterdam", "Copenhagen"], work_types: [] }
+      - { name: "Remote", locations: ["European Union", "Spain"], work_types: ["2"] }   # 2 = remote
+    published_at: "r86400"            # r86400 = 24 h, r604800 = 7 days
+    under_10_applicants: true
+    rows_per_title_location: 15
+    max_usd_per_run: 1.0
+  indeed:
+    enabled: true                     # via the Indeed connector in Claude (no Apify needed)
+    locations:                        # [location, country_code]
+      - ["Valencia", "ES"]
+      - ["Madrid", "ES"]
+      - ["remote", "ES"]
+    max_detail_reads: 14
+    batch_size: 6                     # calls per message before a 20 s pause (rate limit)
+  hiring_cafe:
+    enabled: true                     # via Apify Actor memo23/apify-hiring-cafe-scraper
+    keywords: ["product manager", "product owner"]
+    # Use hiring.cafe's own place labels, e.g. "Spain", "Switzerland",
+    # "Amsterdam, North Holland, NL", "Copenhagen, Capital Region, DK".
+    # Test a new label once: some spellings return 0 results.
+    locations:
+      - { label: "Spain", max_items: 60 }
+      - { label: "European Union", remote_only: true, max_items: 60 }
+      - { label: "Amsterdam, North Holland, NL", max_items: 40 }
+    days_back: 7
+    max_usd_per_run: 0.3
+
+# Apify: needed for LinkedIn and hiring.cafe. See docs/apify-setup.md.
+apify:
+  enabled: true
+  # connector = the Apify connector in Claude; rest = scripts/apify_rest.py on your
+  # computer with a token file; auto = try the connector, fall back to rest.
+  mode: auto
+  token_file: "secrets/apify_token"   # relative to the job-search folder, never committed
+  monthly_budget_usd: 30              # set the same cap in Apify billing settings
+
+# Run schedule. The setup skill creates the scheduled task from this.
+schedule:
+  runs:                               # local times in profile.timezone
+    - { name: morning, time: "08:10", days: "1-5", sources: [linkedin, indeed, hiring_cafe] }
+    - { name: midday,  time: "13:40", days: "1-5", sources: [linkedin, hiring_cafe] }
+    - { name: evening, time: "19:20", days: "1-5", sources: [linkedin, hiring_cafe] }
+  # If the previous run failed to reach Apify, widen the next LinkedIn window to 7 days.
+  catch_up_after_failed_run: true
+
+# What the run builds
+output:
+  build_threshold_default: 70         # Match Score needed to build a CV + cover letter
+  near_miss_range: [60, 69]           # listed for you to decide, never built
+  max_cvs_per_run: 5
+  format: pdf                         # pdf only in v2
+  cv_folder: "CVs"                    # inside the connected job-search folder
+  notify:
+    on_cv_built: true
+    on_near_miss: true
+    on_source_failure: true
+    on_nothing_new: false
+
+# Tracker: one row per screened role, used for dedupe across runs.
+tracker:
+  type: jsonl                         # jsonl = tracker/roles.jsonl in your folder; artifact = a Claude artifact db
+  path: "tracker/roles.jsonl"
+  artifact_url: ""                    # only for type: artifact
